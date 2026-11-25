@@ -62,7 +62,7 @@ TEMAS = {
     "Psicoterapia": [r"terapia", r"psicoterap", r"psicolog[oa]", r"\btcc\b", r"cognitivo comportamental", r"psicanalis"],
     "Infância e parentalidade": [r"infantil", r"crianca", r"filhos", r"parentalidade", r"adolescen"],
     "Sono": [r"insonia", r"\bsono\b", r"dormir"],
-    "Saúde mental (geral)": [r"saude mental", r"bem estar", r"emocional"],
+    "Saúde mental (geral)": [r"saude mental", r"bem estar", r"adoecimento mental", r"sofrimento psiquico"],
 }
 
 # Expressão regular (HiveQL e Python) que marca comentário com intenção de buscar ajuda profissional.

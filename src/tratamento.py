@@ -36,6 +36,7 @@ RE_MENCAO = re.compile(r"@[\w.\-]+")
 RE_TELEFONE = re.compile(r"\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}")
 RE_ESPACOS = re.compile(r"\s+")
 RE_DURACAO = re.compile(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?")
+GERAL = "Saúde mental (geral)"
 TEMAS_RE = {tema: [re.compile(p) for p in padroes] for tema, padroes in config.TEMAS.items()}
 
 
@@ -66,19 +67,30 @@ def para_local(iso_utc: str) -> datetime:
 
 
 def classificar_tema(titulo: str, tags: list[str], descricao: str, termo: str) -> str:
-    """Pontua cada tema: título e tags pesam 3, descrição pesa 1. Empate/zero -> tema do termo."""
-    forte = sem_acento(f"{titulo} {' '.join(tags)}".lower())
-    fraco = sem_acento((descricao or "")[:500].lower())
+    """Pontua cada tema pela PRESENÇA de cada palavra-chave: título vale 4, tags 2, início da descrição 1.
+    Empate -> tema do termo buscado; depois, tema específico antes de "Saúde mental (geral)"."""
+    campos = [(4, sem_acento(titulo.lower())),
+              (2, sem_acento(" ".join(tags).lower())),
+              (1, sem_acento((descricao or "")[:300].lower()))]
     pontos = Counter()
     for tema, padroes in TEMAS_RE.items():
         for p in padroes:
-            pontos[tema] += 3 * len(p.findall(forte)) + len(p.findall(fraco))
-    tema_padrao = config.TERMOS_BUSCA.get(termo, "Saúde mental (geral)")
-    if not pontos or max(pontos.values()) == 0:
+            pontos[tema] += sum(peso for peso, texto in campos if p.search(texto))
+    tema_padrao = config.TERMOS_BUSCA.get(termo, GERAL)
+    if max(pontos.values(), default=0) == 0:
         return tema_padrao
     melhor = max(pontos.values())
     empatados = [t for t, v in pontos.items() if v == melhor]
-    return tema_padrao if tema_padrao in empatados else empatados[0]
+    if tema_padrao in empatados:          # 1º critério de desempate: tema do termo buscado
+        return tema_padrao
+    especificos = [t for t in empatados if t != GERAL]
+    return especificos[0] if especificos else GERAL   # 2º: tema específico antes do geral
+
+
+def em_espanhol(snippet: dict) -> bool:
+    """A busca usa relevanceLanguage=pt, mas a API ainda devolve alguns vídeos em espanhol."""
+    idiomas = (snippet.get("defaultAudioLanguage", ""), snippet.get("defaultLanguage", ""))
+    return any(i.lower().startswith("es") for i in idiomas)
 
 
 def ler_jsonl(caminho):
@@ -102,12 +114,15 @@ def main() -> None:
     if not videos_raw:
         raise SystemExit("Nenhum vídeo em data/raw/videos.jsonl. Rode a coleta (ou a demo) antes.")
 
-    linhas_videos, vistos = [], set()
+    linhas_videos, vistos, descartados_idioma = [], set(), 0
     for v in videos_raw:
+        sn, st, cd = v.get("snippet", {}), v.get("statistics", {}), v.get("contentDetails", {})
         if v["id"] in vistos:
             continue
+        if em_espanhol(sn):
+            descartados_idioma += 1
+            continue
         vistos.add(v["id"])
-        sn, st, cd = v.get("snippet", {}), v.get("statistics", {}), v.get("contentDetails", {})
         dt = para_local(sn["publishedAt"])
         tags = sn.get("tags", []) or []
         linhas_videos.append([
@@ -155,7 +170,8 @@ def main() -> None:
     (config.DIR_PROCESSED / "_FONTE.txt").write_text(fonte, encoding="utf-8")
 
     temas = Counter(l[12] for l in linhas_videos)
-    print(f"Vídeos únicos: {len(linhas_videos)} | Comentários: {len(linhas_coment)} | Fonte: {fonte}")
+    print(f"Vídeos únicos: {len(linhas_videos)} | Comentários: {len(linhas_coment)} | Fonte: {fonte}"
+          f" | Descartados (espanhol): {descartados_idioma}")
     for tema, n in temas.most_common():
         print(f"  {tema:<28} {n}")
 

@@ -101,31 +101,36 @@ aba = st.tabs(["📊 Temas em alta", "📈 Tendências", "💬 O que o público 
 # ------------------------------------------------------------------ 1. temas
 with aba[0]:
     st.subheader("Quais temas o público mais assiste?")
-    metrica = st.radio("Ordenar por", ["Visualizações totais", "Mediana de views por vídeo", "Engajamento"],
+    metrica = st.radio("Ordenar por", ["Mediana de views por vídeo", "Visualizações totais", "Engajamento"],
                        horizontal=True)
     col, fmt = {"Visualizações totais": ("total_views", num),
                 "Mediana de views por vídeo": ("mediana_views", num),
                 "Engajamento": ("taxa_engajamento_pct", pct)}[metrica]
     top3 = temas.nlargest(3, col)["tema"].tolist()
     st.plotly_chart(barras_h(temas, col, "tema", metrica, fmt, destaque=top3), width="stretch")
-    st.caption("Em azul, os 3 primeiros. A **mediana** mostra o desempenho típico de um vídeo do tema, "
-               "sem ser distorcida por poucos vídeos virais.")
+    st.caption("Em azul, os 3 primeiros. A **mediana** mostra o desempenho típico de um vídeo do tema; "
+               "o **total** pode ser puxado por poucos vídeos virais (compare as duas opções).")
 
 # ------------------------------------------------------------------ 2. tendências
 with aba[1]:
     st.subheader("Temas emergentes: últimos 90 dias × 9 meses anteriores")
-    e = emerg.dropna(subset=["crescimento_views_pct"]).sort_values("crescimento_views_pct")
+    e = emerg.sort_values("variacao_participacao_pp")
     fig = go.Figure(go.Bar(
-        x=e.crescimento_views_pct, y=e.tema, orientation="h",
-        marker=dict(color=[AZUL if v >= 0 else LARANJA for v in e.crescimento_views_pct], cornerradius=4),
-        text=e.crescimento_views_pct.map(lambda v: f"{v:+.0f}%"), textposition="outside", cliponaxis=False,
-        customdata=e[["videos_por_mes_recente", "videos_por_mes_anterior"]],
-        hovertemplate="%{y}<br>Views/mês: %{text}<br>Vídeos/mês: %{customdata[0]} (antes %{customdata[1]})<extra></extra>",
+        x=e.variacao_participacao_pp, y=e.tema, orientation="h",
+        marker=dict(color=[AZUL if v >= 0 else LARANJA for v in e.variacao_participacao_pp], cornerradius=4),
+        text=e.variacao_participacao_pp.map(lambda v: f"{v:+.1f} p.p.".replace(".", ",")),
+        textposition="outside", cliponaxis=False,
+        customdata=e[["participacao_anterior_pct", "participacao_recente_pct",
+                      "mediana_views_dia_anteriores", "mediana_views_dia_recentes"]],
+        hovertemplate="%{y}<br>Participação: %{customdata[0]}% → %{customdata[1]}%"
+                      "<br>Mediana de views/dia: %{customdata[2]} → %{customdata[3]}<extra></extra>",
     ))
     fig.add_vline(x=0, line_color=TEXTO_2, line_width=1)
-    fig.update_xaxes(title="Variação das visualizações por mês (%)")
+    fig.update_xaxes(title="Variação da participação do tema entre os vídeos publicados (pontos percentuais)")
     st.plotly_chart(estilo(fig, 34 * len(e) + 80), width="stretch")
-    st.caption("Azul = tema ganhando audiência; laranja = perdendo. Passe o mouse para ver o ritmo de publicações.")
+    st.caption("Azul = o tema ocupa uma fatia maior das publicações recentes; laranja = fatia menor. "
+               "Usamos participação (e não contagem) porque a busca do YouTube favorece vídeos novos. "
+               "Passe o mouse para ver a velocidade de audiência (mediana de views por dia).")
 
     st.subheader("Evolução mensal das visualizações")
     escolha = st.multiselect("Compare até 3 temas", temas["tema"].tolist(), default=temas["tema"].head(3).tolist(),
@@ -188,16 +193,17 @@ with aba[3]:
 # ------------------------------------------------------------------ 5. recomendações
 with aba[4]:
     st.subheader("Recomendações geradas a partir dos dados")
-    t_views = temas.nlargest(3, "total_views")["tema"].tolist()
-    t_emerg = emerg.dropna(subset=["crescimento_views_pct"]).nlargest(3, "crescimento_views_pct")
-    t_ajuda = ajuda.nlargest(3, "pct_busca_ajuda")["tema"].tolist()
-    melhor_h = horario[horario.qtd_videos >= 5].nlargest(1, "mediana_views").iloc[0]  # ignora células com poucos vídeos
+    t_views = temas.nlargest(3, "mediana_views")["tema"].tolist()
+    t_emerg = emerg.nlargest(3, "variacao_participacao_pp")
+    # "Psicoterapia" fica de fora: vídeos sobre terapia naturalmente geram comentários sobre terapia
+    t_ajuda = ajuda[ajuda.tema != "Psicoterapia"].nlargest(3, "pct_busca_ajuda")["tema"].tolist()
+    melhor_h = horario[horario.qtd_videos >= 20].nlargest(1, "mediana_views").iloc[0]  # ignora células com poucos vídeos
     melhor_d = duracao.nlargest(1, "mediana_views").iloc[0]
     st.markdown(f"""
-1. **Serviços e grupos terapêuticos** – a maior demanda de audiência está em **{', '.join(t_views)}**.
+1. **Serviços e grupos terapêuticos** – o vídeo típico (mediana de views) tem mais audiência em **{', '.join(t_views)}**.
    Vale avaliar se a clínica tem profissionais e divulgação específicos para esses temas.
-2. **Temas para se antecipar** – **{', '.join(t_emerg.tema)}** cresceram em visualizações nos últimos 90 dias
-   ({', '.join(f'{v:+.0f}%' for v in t_emerg.crescimento_views_pct)}). Bons candidatos para novos conteúdos,
+2. **Temas para se antecipar** – **{', '.join(t_emerg.tema)}** ganharam espaço nas publicações dos últimos 90 dias
+   ({', '.join(f'{v:+.1f} p.p.'.replace('.', ',', 1) for v in t_emerg.variacao_participacao_pp)}). Bons candidatos para novos conteúdos,
    rodas de conversa ou capacitação da equipe.
 3. **Onde o público já pensa em terapia** – nos comentários de **{', '.join(t_ajuda)}** a menção a
    psicólogo/terapia/tratamento é mais frequente. Conteúdos desses temas podem terminar com um convite claro

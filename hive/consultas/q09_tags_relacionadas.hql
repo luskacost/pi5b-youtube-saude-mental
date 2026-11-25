@@ -10,7 +10,7 @@ FROM (
     FROM videos
     LATERAL VIEW explode(split(tags, '\\|')) t AS tag
 ) x
-WHERE tag <> '' AND tag <> lower(termo_busca)
+WHERE tag <> '' AND tag <> 'tag' AND tag <> lower(termo_busca)
 GROUP BY tag
 HAVING COUNT(DISTINCT video_id) >= 3
 ORDER BY qtd_videos DESC, total_views DESC
