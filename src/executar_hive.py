@@ -8,6 +8,7 @@ Uso:
   python src/executar_hive.py              # cria tabelas + roda todas as consultas
   python src/executar_hive.py q03 q05      # roda só as consultas indicadas
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -15,8 +16,13 @@ import time
 
 import config
 
-BEELINE = ["docker", "exec", "hive-server", "beeline", "-u", "jdbc:hive2://localhost:10000",
-           "-n", "root", "--silent=true", "--showHeader=true", "--outputformat=csv2"]
+# HADOOP_CLIENT_OPTS: força UTF-8 no cliente Java (senão acentos viram "?", inclusive nas regex
+# das consultas) e faz o csv2 usar aspas normais em vez do caractere nulo (\0).
+JAVA_OPTS = "-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Ddisable.quoting.for.sv=false"
+BEELINE = ["docker", "exec", "-e", f"HADOOP_CLIENT_OPTS={JAVA_OPTS}", "-e", "LANG=C.UTF-8",
+           "hive-server", "beeline", "-u", "jdbc:hive2://localhost:10000",
+           "-n", "root", "--silent=true", "--showHeader=true", "--outputformat=csv2",
+           "--hiveconf", "hive.resultset.use.unique.column.names=false"]   # sem prefixo "tabela." nas colunas
 RUIDO = ("SLF4J", "No rows", "Connecting", "Connected", "Driver:", "Transaction", "Beeline version",
          "Closing", "0: jdbc", "WARN", "INFO")
 
@@ -25,7 +31,20 @@ def beeline_arquivo(caminho_container: str) -> str:
     r = subprocess.run(BEELINE + ["-f", caminho_container], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         sys.exit(f"Falha ao executar {caminho_container}:\n{r.stderr[-2000:]}")
-    linhas = [l for l in r.stdout.splitlines() if l.strip() and not l.startswith(RUIDO)]
+    return limpar_saida(r.stdout)
+
+
+def limpar_saida(texto: str) -> str:
+    """O beeline (Hive 2.3) escreve "null" para cada linha de comentário/SET do script e pode
+    prefixar as colunas com o alias da tabela (ex.: "v.qtd_videos"). Aqui sobra só o CSV."""
+    linhas = []
+    texto = texto.replace("\x00", '"')
+    for l in texto.splitlines():
+        l = re.sub(r"^(null)+", "", l.rstrip())
+        if l.strip() and not l.startswith(RUIDO):
+            linhas.append(l)
+    if linhas:
+        linhas[0] = ",".join(re.sub(r"^\w+\.", "", c) for c in linhas[0].split(","))
     return "\n".join(linhas) + "\n"
 
 
@@ -42,6 +61,8 @@ def main(filtro: list[str]) -> None:
         t0 = time.time()
         csv = beeline_arquivo(f"/hive-scripts/consultas/{arq.name}")
         destino = config.DIR_RESULTS / arq.with_suffix(".csv").name
+        if any(x in csv for x in ("Depress?o", "Inf?ncia", "Sa?de")):
+            sys.exit("Os acentos saíram como '?' (beeline sem UTF-8). Veja 'Problemas comuns' no README.")
         destino.write_text(csv, encoding="utf-8")
         print(f"[Hive] {arq.name:<32} {csv.count(chr(10)) - 1:>5} linhas  ({time.time() - t0:.0f}s)")
 
@@ -52,4 +73,9 @@ def main(filtro: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    if sys.argv[1:] == ["--limpar"]:          # corrige CSVs já gerados, sem rodar o Hive de novo
+        for arq in sorted(config.DIR_RESULTS.glob("q*.csv")):
+            arq.write_text(limpar_saida(arq.read_text(encoding="utf-8")), encoding="utf-8")
+            print(f"[limpo] {arq.name}")
+    else:
+        main(sys.argv[1:])
