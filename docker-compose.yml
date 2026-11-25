@@ -1,0 +1,64 @@
+# Ambiente Big Data do PI V-B: HDFS (Hadoop 2.7.4) + Apache Hive 2.3.2
+# Baseado nas imagens públicas do projeto Big Data Europe (bde2020).
+# Subir:   docker compose up -d
+# Parar:   docker compose down        (os dados do HDFS ficam nos volumes)
+# Zerar:   docker compose down -v     (apaga também os volumes)
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop2.7.4-java8
+    container_name: namenode
+    environment:
+      - CLUSTER_NAME=pi5b
+    env_file:
+      - ./docker/hadoop-hive.env
+    volumes:
+      - namenode:/hadoop/dfs/name
+      - ./data/processed:/dados          # arquivos tratados ficam visíveis aqui para o "hdfs dfs -put"
+    ports:
+      - "50070:50070"                    # interface web do HDFS: http://localhost:50070
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop2.7.4-java8
+    container_name: datanode
+    env_file:
+      - ./docker/hadoop-hive.env
+    environment:
+      SERVICE_PRECONDITION: "namenode:50070"
+    volumes:
+      - datanode:/hadoop/dfs/data
+    ports:
+      - "50075:50075"
+
+  hive-metastore-postgresql:
+    image: bde2020/hive-metastore-postgresql:2.3.0
+    container_name: hive-metastore-postgresql
+
+  hive-metastore:
+    image: bde2020/hive:2.3.2-postgresql-metastore
+    container_name: hive-metastore
+    env_file:
+      - ./docker/hadoop-hive.env
+    command: /opt/hive/bin/hive --service metastore
+    environment:
+      SERVICE_PRECONDITION: "namenode:50070 datanode:50075 hive-metastore-postgresql:5432"
+    ports:
+      - "9083:9083"
+
+  hive-server:
+    image: bde2020/hive:2.3.2-postgresql-metastore
+    container_name: hive-server
+    env_file:
+      - ./docker/hadoop-hive.env
+    environment:
+      HIVE_CORE_CONF_javax_jdo_option_ConnectionURL: "jdbc:postgresql://hive-metastore/metastore"
+      SERVICE_PRECONDITION: "hive-metastore:9083"
+    volumes:
+      - ./hive:/hive-scripts             # scripts HiveQL ficam visíveis dentro do container
+    ports:
+      - "10000:10000"                    # HiveServer2 (JDBC / beeline)
+      - "10002:10002"                    # interface web do HiveServer2
+
+volumes:
+  namenode:
+  datanode:

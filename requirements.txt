@@ -1,0 +1,6 @@
+# Python 3.10+ (testado com 3.13)
+google-api-python-client>=2.100
+python-dotenv>=1.0
+pandas>=2.0
+streamlit>=1.40
+plotly>=5.20
