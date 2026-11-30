@@ -7,6 +7,10 @@ Esta solução de Big Data coleta dados públicos do YouTube sobre saúde mental
 
 ![Arquitetura](docs/arquitetura.png)
 
+### A solução em execução
+
+![HDFS, Hive e dashboard em execução](docs/prints/evidencias.png)
+
 | Etapa | Tecnologia | Arquivo |
 |---|---|---|
 | 1. Coleta | Python + YouTube Data API v3 | `src/coleta_youtube.py` |

@@ -1,0 +1,6 @@
+[theme]
+# Tema claro fixo: os gráficos usam texto escuro e ficam ilegíveis no modo escuro.
+base = "light"
+
+[browser]
+gatherUsageStats = false
