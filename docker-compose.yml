@@ -16,7 +16,7 @@ services:
       - namenode:/hadoop/dfs/name
       - ./data/processed:/dados          # arquivos tratados ficam visíveis aqui para o "hdfs dfs -put"
     ports:
-      - "50070:50070"                    # interface web do HDFS: http://localhost:50070
+      - "9870:50070"                     # interface web do HDFS: http://localhost:9870
 
   datanode:
     image: bde2020/hadoop-datanode:2.0.0-hadoop2.7.4-java8
@@ -28,7 +28,7 @@ services:
     volumes:
       - datanode:/hadoop/dfs/data
     ports:
-      - "50075:50075"
+      - "9864:50075"
 
   hive-metastore-postgresql:
     image: bde2020/hive-metastore-postgresql:2.3.0

@@ -54,7 +54,7 @@ docker compose ps                      # todos os containers devem estar "runnin
 
 Espere **1 a 2 minutos** na primeira vez (o metastore do Hive demora para ficar pronto). Para conferir:
 
-- HDFS: <http://localhost:50070>
+- HDFS: <http://localhost:9870>
 - Hive: `docker exec -it hive-server beeline -u jdbc:hive2://localhost:10000 -n root -e "show databases;"`
 
 ## 5. Executar o pipeline
@@ -135,5 +135,5 @@ Use isso só para testar o ambiente. **Antes da coleta real, apague `data/raw/*.
 | `hive-server` reinicia ou o beeline não conecta | Espere mais 1 minuto; veja `docker logs hive-metastore` |
 | Erro de `\r` ou `^M` nos containers | Arquivos com CRLF: veja a nota da seção 1 |
 | `quotaExceeded` na coleta | Cota diária esgotada; rode de novo no dia seguinte |
-| Porta 50070/10000 em uso | Feche o outro serviço ou altere a porta no `docker-compose.yml` |
+| `ports are not available` / porta em uso | O Windows reserva faixas de portas; troque a porta do lado esquerdo em `docker-compose.yml` (ex.: `9870:50070`) ou rode `net stop winnat` e `net start winnat` como administrador |
 | Dashboard diz que falta `qXX.csv` | Rode `python pipeline.py analisar` |
